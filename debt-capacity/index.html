@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debt Capacity Calculator — LBO Leverage, Coverage &amp; Equity Check | LBOReturns</title>
+<meta name="description" content="Size LBO debt capacity by leverage multiple and interest coverage: which constraint binds, the senior/junior split, and the equity check it leaves.">
+<link rel="canonical" href="https://www.lboreturns.com/debt-capacity/">
+<meta property="og:title" content="Debt Capacity Calculator">
+<meta property="og:description" content="How much debt can the target carry — by leverage, by coverage, and what equity check remains?">
+<meta property="og:url" content="https://www.lboreturns.com/debt-capacity/">
+<meta property="og:type" content="website">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How is LBO debt capacity sized?","acceptedAnswer":{"@type":"Answer","text":"Two constraints are tested: a maximum total leverage multiple of EBITDA, and a minimum interest-coverage ratio (EBITDA divided by interest). Debt capacity is the lower of the two."}},
+{"@type":"Question","name":"Which constraint usually binds?","acceptedAnswer":{"@type":"Answer","text":"At low interest rates the leverage multiple binds; as rates rise, coverage binds first, because each turn of leverage carries more interest. The crossover is where leverage times the blended rate equals the inverse of minimum coverage."}},
+{"@type":"Question","name":"How does debt capacity set the equity check?","acceptedAnswer":{"@type":"Answer","text":"Equity check equals enterprise value (EBITDA times entry multiple) minus debt capacity, ignoring fees and cash on balance sheet. More debt capacity means a smaller check and a higher equity percentage returned per turn of exit value."}}]}
+</script>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 64px;line-height:1.55}
+h1{font-size:1.9rem;line-height:1.2}label{display:block;margin:14px 0 4px;font-weight:600}
+input{width:100%;padding:10px;font-size:1rem;box-sizing:border-box}
+button{padding:11px 18px;font-size:1rem;border-radius:8px;cursor:pointer;margin:16px 8px 0 0}
+table{border-collapse:collapse;margin-top:12px}td,th{padding:6px 14px 6px 0;text-align:left}
+.note{background:rgba(127,127,127,.12);border-radius:12px;padding:14px 18px}
+footer{margin-top:48px;font-size:.9rem;opacity:.8}
+</style>
+  <!-- Google AdSense (same publisher ID as homepage) -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
+  <!-- Google tag (gtag.js) — same GA4 property as homepage -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-08HQ4TZXK2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-08HQ4TZXK2');
+  </script>
+</head>
+<body>
+<h1>Debt Capacity Calculator</h1>
+<p>How much debt can an LBO target carry? Lenders test two constraints — a maximum
+leverage multiple and a minimum interest-coverage ratio — and capacity is the
+<strong>lower</strong> of the two. Fees, cash on balance sheet, and amortization are
+ignored; the blended rate is applied to total debt.</p>
+
+<form id="inputs">
+<label>EBITDA ($m) <input name="ebitda" type="number" step="any" value="100"></label>
+<label>Entry multiple (x) <input name="entryMultiple" type="number" step="any" value="10"></label>
+<label>Maximum total leverage (x EBITDA) <input name="maxLeverage" type="number" step="any" value="6"></label>
+<label>Senior leverage (x EBITDA, within total) <input name="seniorLeverage" type="number" step="any" value="4"></label>
+<label>Blended interest rate (%) <input name="ratePct" type="number" step="any" value="8"></label>
+<label>Minimum interest coverage (x) <input name="minCoverage" type="number" step="any" value="2"></label>
+<button type="submit">Calculate</button>
+</form>
+
+<div id="out" aria-live="polite"></div>
+
+<div class="note">
+<p><strong>Reading the result:</strong> if coverage binds, adding leverage headroom
+does nothing — only a lower rate or higher EBITDA raises capacity. If leverage
+binds, the deal can carry its interest comfortably and the multiple is the ceiling.
+The equity check is enterprise value minus capacity; every extra turn of debt
+capacity cuts the check by one turn of EBITDA.</p>
+</div>
+
+<footer>
+<p>More tools: <a href="/">LBO returns calculator</a> ·
+<a href="/paper-lbo/">Paper LBO practice generator</a> ·
+<a href="/dividend-recap/">Dividend recap calculator</a></p>
+</footer>
+
+<script>
+function solveCapacity(i){
+  const ev = i.ebitda * i.entryMultiple;
+  const byLeverage = i.ebitda * i.maxLeverage;
+  const rate = i.ratePct / 100;
+  const byCoverage = rate > 0 && i.minCoverage > 0
+    ? i.ebitda / (i.minCoverage * rate) : Infinity;
+  const capacity = Math.min(byLeverage, byCoverage, ev);
+  const binding = capacity === ev && ev <= byLeverage && ev <= byCoverage
+    ? 'enterprise value (debt cannot exceed price)'
+    : (byLeverage <= byCoverage ? 'leverage multiple' : 'interest coverage');
+  const senior = Math.min(i.ebitda * i.seniorLeverage, capacity);
+  const junior = capacity - senior;
+  const interest = capacity * rate;
+  return {
+    ev, byLeverage, byCoverage, capacity, binding, senior, junior,
+    equity: ev - capacity,
+    equityPct: ev > 0 ? (ev - capacity) / ev * 100 : 0,
+    leverage: i.ebitda > 0 ? capacity / i.ebitda : 0,
+    interest,
+    coverage: interest > 0 ? i.ebitda / interest : Infinity
+  };
+}
+if (typeof module !== 'undefined') module.exports = { solveCapacity };
+
+if (typeof document !== 'undefined') {
+  const fmt = n => '$' + n.toLocaleString('en-US', {maximumFractionDigits: 1}) + 'm';
+  document.getElementById('inputs').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = new FormData(e.target), i = {};
+    for (const [k, v] of f.entries()) i[k] = parseFloat(v) || 0;
+    const r = solveCapacity(i);
+    document.getElementById('out').innerHTML =
+      '<table>' +
+      '<tr><th>Enterprise value</th><td>' + fmt(r.ev) + '</td></tr>' +
+      '<tr><th>Capacity by leverage</th><td>' + fmt(r.byLeverage) + '</td></tr>' +
+      '<tr><th>Capacity by coverage</th><td>' + (isFinite(r.byCoverage) ? fmt(r.byCoverage) : '—') + '</td></tr>' +
+      '<tr><th>Debt capacity (binds: ' + r.binding + ')</th><td><strong>' + fmt(r.capacity) +
+        '</strong> (' + r.leverage.toFixed(2) + 'x)</td></tr>' +
+      '<tr><th>Senior / junior split</th><td>' + fmt(r.senior) + ' / ' + fmt(r.junior) + '</td></tr>' +
+      '<tr><th>Annual interest</th><td>' + fmt(r.interest) +
+        ' (coverage ' + (isFinite(r.coverage) ? r.coverage.toFixed(2) + 'x' : '—') + ')</td></tr>' +
+      '<tr><th>Equity check</th><td><strong>' + fmt(r.equity) + '</strong> (' +
+        r.equityPct.toFixed(1) + '% of EV)</td></tr>' +
+      '</table>';
+  });
+}
+</script>
+</body>
+</html>

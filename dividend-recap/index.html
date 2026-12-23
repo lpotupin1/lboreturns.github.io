@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dividend Recap Calculator — LBO Dividend, MOIC &amp; IRR | LBOReturns</title>
+<meta name="description" content="Model an LBO dividend recapitalization: how much equity a recap returns, what leverage it leaves behind, and how MOIC and IRR change versus holding to exit.">
+<link rel="canonical" href="https://www.lboreturns.com/dividend-recap/">
+<meta property="og:title" content="Dividend Recap Calculator">
+<meta property="og:description" content="How much equity does a dividend recap return — and what does it do to MOIC, IRR and leverage?">
+<meta property="og:url" content="https://www.lboreturns.com/dividend-recap/">
+<meta property="og:type" content="website">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What is a dividend recapitalization in an LBO?","acceptedAnswer":{"@type":"Answer","text":"The portfolio company borrows additional debt and pays the proceeds to the sponsor as a dividend, returning part of the original equity check before exit while increasing the company's leverage."}},
+{"@type":"Question","name":"Does a dividend recap increase MOIC?","acceptedAnswer":{"@type":"Answer","text":"In a frictionless model, no: the dividend plus the reduced exit equity sum to the same total proceeds. A recap mainly accelerates cash back, which raises IRR and de-risks the equity, at the cost of higher leverage and interest burden."}},
+{"@type":"Question","name":"How is the recap dividend sized?","acceptedAnswer":{"@type":"Answer","text":"Dividend capacity is the target leverage multiple times EBITDA at the recap date, minus debt still outstanding at that date, floored at zero."}}]}
+</script>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 64px;line-height:1.55}
+h1{font-size:1.9rem;line-height:1.2}label{display:block;margin:14px 0 4px;font-weight:600}
+input{width:100%;padding:10px;font-size:1rem;box-sizing:border-box}
+button{padding:11px 18px;font-size:1rem;border-radius:8px;cursor:pointer;margin:16px 8px 0 0}
+table{border-collapse:collapse;margin-top:12px}td,th{padding:6px 14px 6px 0;text-align:left}
+.note{background:rgba(127,127,127,.12);border-radius:12px;padding:14px 18px}
+footer{margin-top:48px;font-size:.9rem;opacity:.8}
+</style>
+  <!-- Google AdSense (same publisher ID as homepage) -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
+  <!-- Google tag (gtag.js) — same GA4 property as homepage -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-08HQ4TZXK2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-08HQ4TZXK2');
+  </script>
+</head>
+<body>
+<h1>Dividend Recap Calculator</h1>
+<p>How much of your equity check can a dividend recapitalization return before exit —
+and what does it do to returns and leverage? Assumptions are deliberately simple:
+100% of free cash flow sweeps debt, no fees, no interest-rate change on the new debt,
+exit at the stated multiple.</p>
+
+<form id="inputs">
+<label>Entry EBITDA ($m) <input name="ebitda" type="number" step="any" value="100"></label>
+<label>Entry multiple (x) <input name="entryMultiple" type="number" step="any" value="10"></label>
+<label>Entry leverage (x EBITDA) <input name="leverage" type="number" step="any" value="5"></label>
+<label>EBITDA growth (% / year) <input name="growth" type="number" step="any" value="10"></label>
+<label>Free cash flow ($m / year, swept to debt) <input name="fcf" type="number" step="any" value="40"></label>
+<label>Recap at end of year <input name="recapYear" type="number" step="1" value="2"></label>
+<label>Recap leverage (x recap-year EBITDA) <input name="recapLeverage" type="number" step="any" value="5"></label>
+<label>Exit at end of year <input name="exitYear" type="number" step="1" value="5"></label>
+<label>Exit multiple (x) <input name="exitMultiple" type="number" step="any" value="10"></label>
+<button type="submit">Calculate</button>
+</form>
+<div id="result" aria-live="polite"></div>
+
+<h2>How a dividend recap works</h2>
+<p><strong>Capacity.</strong> Dividend = recap leverage × EBITDA at the recap date − debt
+still outstanding then (never below zero). The company borrows that amount and pays it
+straight to the sponsor.</p>
+<p><strong>Returns.</strong> Total proceeds are the dividend plus exit equity. In this
+frictionless model the recap does not change total proceeds or MOIC versus holding to
+exit — it moves cash earlier, which raises IRR and returns capital at risk sooner.
+The cost is real, though: leverage and interest burden go back up, and lenders,
+rating agencies and credit documents may cap how much can be dividended.</p>
+<p><strong>Watch-outs the model omits:</strong> arrangement fees, a higher rate on the
+incremental debt, restricted-payment covenants, and the downside case — a recap done
+at peak EBITDA leaves less cushion if earnings fall.</p>
+<p>Want the full model with sensitivities, option pools and bolt-ons?
+Use the <a href="/">LBO returns calculator</a>, or drill the basics with the
+<a href="/paper-lbo/">paper LBO practice generator</a>.</p>
+
+<footer>LBOReturns — free LBO tools for finance students, banking analysts and PE professionals.</footer>
+
+<script>
+"use strict";
+// Pure recap math, kept separate from the DOM so it can be unit-tested.
+function irrWithDividend(entryEquity, dividend, recapYear, exitEquity, exitYear){
+  // Solve -E + D/(1+r)^tr + X/(1+r)^tx = 0 by bisection.
+  const npv = r => -entryEquity + dividend / Math.pow(1 + r, recapYear)
+                   + exitEquity / Math.pow(1 + r, exitYear);
+  let lo = -0.9999, hi = 10;
+  if (npv(lo) < 0) return NaN; // proceeds never repay equity even at ~-100%
+  for (let i = 0; i < 200; i++){
+    const mid = (lo + hi) / 2;
+    if (npv(mid) > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+function solveRecap(c){
+  const entryEV = c.ebitda * c.entryMultiple;
+  const entryDebt = c.ebitda * c.leverage;
+  const entryEquity = entryEV - entryDebt;
+  const recapEbitda = c.ebitda * Math.pow(1 + c.growth, c.recapYear);
+  const debtBeforeRecap = entryDebt - c.fcf * c.recapYear; // negative = net cash
+  const debtCapacity = c.recapLeverage * recapEbitda;
+  const dividend = Math.max(0, debtCapacity - debtBeforeRecap);
+  const debtAfterRecap = debtBeforeRecap + dividend;
+  const exitEbitda = c.ebitda * Math.pow(1 + c.growth, c.exitYear);
+  const netDebtAtExit = debtAfterRecap - c.fcf * (c.exitYear - c.recapYear);
+  const exitEV = exitEbitda * c.exitMultiple;
+  const exitEquity = exitEV - netDebtAtExit;
+  const totalProceeds = dividend + exitEquity;
+  const moic = totalProceeds / entryEquity;
+  const irr = irrWithDividend(entryEquity, dividend, c.recapYear, exitEquity, c.exitYear);
+  // No-recap comparison: same entry, FCF sweeps debt all the way to exit.
+  const netDebtNoRecap = entryDebt - c.fcf * c.exitYear;
+  const exitEquityNoRecap = exitEV - netDebtNoRecap;
+  const moicNoRecap = exitEquityNoRecap / entryEquity;
+  const irrNoRecap = Math.pow(moicNoRecap, 1 / c.exitYear) - 1;
+  return {entryEV, entryDebt, entryEquity, recapEbitda, debtBeforeRecap, debtCapacity,
+          dividend, equityRecovered: dividend / entryEquity, debtAfterRecap,
+          leverageAfterRecap: debtAfterRecap / recapEbitda, exitEbitda, netDebtAtExit,
+          exitEV, exitEquity, totalProceeds, moic, irr,
+          exitEquityNoRecap, moicNoRecap, irrNoRecap};
+}
+if (typeof module !== "undefined") module.exports = {solveRecap, irrWithDividend};
+
+if (typeof document !== "undefined"){
+  const fmt = (n,d=1) => n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+  document.getElementById("inputs").addEventListener("submit", e => {
+    e.preventDefault();
+    const f = new FormData(e.target), num = k => parseFloat(f.get(k));
+    const c = {ebitda:num("ebitda"), entryMultiple:num("entryMultiple"), leverage:num("leverage"),
+      growth:num("growth")/100, fcf:num("fcf"), recapYear:num("recapYear"),
+      recapLeverage:num("recapLeverage"), exitYear:num("exitYear"), exitMultiple:num("exitMultiple")};
+    const out = document.getElementById("result");
+    if (Object.values(c).some(v => !isFinite(v)) || c.entryMultiple <= c.leverage ||
+        c.recapYear < 0 || c.exitYear <= c.recapYear){
+      out.innerHTML = "<p class=\"note\">Check the inputs: entry multiple must exceed entry " +
+        "leverage (positive equity check), and exit must come after the recap.</p>";
+      return;
+    }
+    const s = solveRecap(c);
+    out.innerHTML = "<table>" +
+      "<tr><th>Entry equity check</th><td>$" + fmt(s.entryEquity) + "m</td></tr>" +
+      "<tr><th>EBITDA at recap</th><td>$" + fmt(s.recapEbitda) + "m</td></tr>" +
+      "<tr><th>Debt before recap</th><td>$" + fmt(s.debtBeforeRecap) + "m</td></tr>" +
+      "<tr><th>Recap dividend</th><td><strong>$" + fmt(s.dividend) + "m</strong> (" +
+        fmt(s.equityRecovered*100) + "% of equity back)</td></tr>" +
+      "<tr><th>Leverage after recap</th><td>" + fmt(s.leverageAfterRecap,2) + "x</td></tr>" +
+      "<tr><th>Exit equity</th><td>$" + fmt(s.exitEquity) + "m</td></tr>" +
+      "<tr><th>Total proceeds</th><td>$" + fmt(s.totalProceeds) + "m</td></tr>" +
+      "<tr><th>MOIC / IRR with recap</th><td>" + fmt(s.moic,2) + "x / " + fmt(s.irr*100) + "%</td></tr>" +
+      "<tr><th>MOIC / IRR without recap</th><td>" + fmt(s.moicNoRecap,2) + "x / " +
+        fmt(s.irrNoRecap*100) + "%</td></tr></table>" +
+      "<p class=\"note\">Same total proceeds either way in this model — the recap's value is " +
+      "timing and de-risking (higher IRR, capital back sooner), paid for with higher leverage.</p>";
+  });
+}
+</script>
+</body>
+</html>

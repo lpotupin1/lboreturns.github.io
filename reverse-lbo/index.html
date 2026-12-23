@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverse LBO Calculator — Maximum Entry Price for a Target IRR | LBOReturns</title>
+<meta name="description" content="Work backwards from a target IRR to the maximum entry price and entry multiple you can pay in an LBO, given EBITDA growth, exit multiple, leverage and debt paydown.">
+<link rel="canonical" href="https://www.lboreturns.com/reverse-lbo/">
+<meta property="og:title" content="Reverse LBO Calculator">
+<meta property="og:description" content="What is the most you can pay and still hit your target IRR?">
+<meta property="og:url" content="https://www.lboreturns.com/reverse-lbo/">
+<meta property="og:type" content="website">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What is a reverse LBO?","acceptedAnswer":{"@type":"Answer","text":"A reverse LBO starts from the required return instead of the purchase price. Exit equity is discounted at the target IRR over the hold period to give the maximum entry equity, and adding entry debt gives the maximum entry enterprise value."}},
+{"@type":"Question","name":"How is maximum entry price calculated?","acceptedAnswer":{"@type":"Answer","text":"Exit enterprise value is exit EBITDA times exit multiple. Subtract net debt at exit for exit equity, discount it at the target IRR for maximum entry equity, then add entry debt (adjusting for transaction fees) for maximum entry enterprise value. Divide by entry EBITDA for the maximum entry multiple."}},
+{"@type":"Question","name":"What moves the maximum entry multiple most?","acceptedAnswer":{"@type":"Answer","text":"EBITDA growth and the exit multiple set exit value; leverage and debt paydown convert more of it to equity; a higher target IRR or longer hold discounts it harder. Fees reduce what can be paid for the asset itself."}}]}
+</script>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 64px;line-height:1.55}
+h1{font-size:1.9rem;line-height:1.2}label{display:block;margin:14px 0 4px;font-weight:600}
+input{width:100%;padding:10px;font-size:1rem;box-sizing:border-box}
+button{padding:11px 18px;font-size:1rem;border-radius:8px;cursor:pointer;margin:16px 8px 0 0}
+table{border-collapse:collapse;margin-top:12px}td,th{padding:6px 14px 6px 0;text-align:left}
+.note{background:rgba(127,127,127,.12);border-radius:12px;padding:14px 18px}
+footer{margin-top:48px;font-size:.9rem;opacity:.8}
+</style>
+  <!-- Google AdSense (same publisher ID as homepage) -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
+  <!-- Google tag (gtag.js) — same GA4 property as homepage -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-08HQ4TZXK2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-08HQ4TZXK2');
+  </script>
+</head>
+<body>
+<h1>Reverse LBO Calculator</h1>
+<p>What is the <strong>most you can pay</strong> and still hit your target IRR?
+Work backwards: exit value, less net debt at exit, discounted at the target
+return, plus the debt you can raise at entry. Cash on balance sheet, rollover,
+and interim dividends are ignored; fees are charged on entry enterprise value
+and funded by equity.</p>
+
+<form id="inputs">
+<label>Entry EBITDA ($m) <input name="ebitda" type="number" step="any" value="100"></label>
+<label>EBITDA growth (% per year) <input name="growthPct" type="number" step="any" value="10"></label>
+<label>Hold period (years) <input name="holdYears" type="number" step="any" value="5"></label>
+<label>Exit multiple (x) <input name="exitMultiple" type="number" step="any" value="10"></label>
+<label>Entry leverage (x EBITDA) <input name="leverage" type="number" step="any" value="5"></label>
+<label>Debt paydown by exit (% of entry debt) <input name="paydownPct" type="number" step="any" value="50"></label>
+<label>Target IRR (%) <input name="targetIrrPct" type="number" step="any" value="20"></label>
+<label>Transaction fees (% of entry EV) <input name="feesPct" type="number" step="any" value="0"></label>
+<button type="submit">Calculate</button>
+</form>
+
+<div id="out" aria-live="polite"></div>
+
+<div class="note">
+<p><strong>Reading the result:</strong> this is a ceiling, not a bid. Pay the
+maximum and every assumption has to land — growth, exit multiple, paydown —
+just to earn the target. Pay less and the same exit earns more. If the ceiling
+multiple is below where the asset will clear, the deal only works with more
+growth, more leverage, a longer hold at the same IRR math, or a lower return
+hurdle.</p>
+</div>
+
+<footer>
+<p>More tools: <a href="/">LBO returns calculator</a> ·
+<a href="/paper-lbo/">Paper LBO practice generator</a> ·
+<a href="/dividend-recap/">Dividend recap calculator</a> ·
+<a href="/debt-capacity/">Debt capacity calculator</a></p>
+</footer>
+
+<script>
+function solveReverse(i){
+  const exitEbitda = i.ebitda * Math.pow(1 + i.growthPct / 100, i.holdYears);
+  const exitEv = exitEbitda * i.exitMultiple;
+  const entryDebt = i.ebitda * i.leverage;
+  const netDebtAtExit = entryDebt * (1 - i.paydownPct / 100);
+  const exitEquity = exitEv - netDebtAtExit;
+  const maxEntryEquity = exitEquity / Math.pow(1 + i.targetIrrPct / 100, i.holdYears);
+  // Equity funds EV - debt + fees, fees = feesPct * EV
+  const maxEntryEv = (maxEntryEquity + entryDebt) / (1 + i.feesPct / 100);
+  return {
+    exitEbitda, exitEv, entryDebt, netDebtAtExit, exitEquity,
+    maxEntryEquity, maxEntryEv,
+    maxEntryMultiple: i.ebitda > 0 ? maxEntryEv / i.ebitda : 0,
+    fees: maxEntryEv * i.feesPct / 100,
+    equityPct: maxEntryEv > 0 ? maxEntryEquity / maxEntryEv * 100 : 0,
+    moic: maxEntryEquity > 0 ? exitEquity / maxEntryEquity : 0
+  };
+}
+if (typeof module !== 'undefined') module.exports = { solveReverse };
+
+if (typeof document !== 'undefined') {
+  const fmt = n => '$' + n.toLocaleString('en-US', {maximumFractionDigits: 1}) + 'm';
+  document.getElementById('inputs').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = new FormData(e.target), i = {};
+    for (const [k, v] of f.entries()) i[k] = parseFloat(v) || 0;
+    const r = solveReverse(i);
+    document.getElementById('out').innerHTML =
+      '<table>' +
+      '<tr><th>Exit EBITDA</th><td>' + fmt(r.exitEbitda) + '</td></tr>' +
+      '<tr><th>Exit enterprise value</th><td>' + fmt(r.exitEv) + '</td></tr>' +
+      '<tr><th>Net debt at exit</th><td>' + fmt(r.netDebtAtExit) + '</td></tr>' +
+      '<tr><th>Exit equity</th><td>' + fmt(r.exitEquity) + '</td></tr>' +
+      '<tr><th>Entry debt</th><td>' + fmt(r.entryDebt) + '</td></tr>' +
+      '<tr><th>Maximum entry equity</th><td>' + fmt(r.maxEntryEquity) +
+        ' (' + r.equityPct.toFixed(1) + '% of EV, ' + r.moic.toFixed(2) + 'x MOIC)</td></tr>' +
+      (r.fees > 0 ? '<tr><th>Transaction fees</th><td>' + fmt(r.fees) + '</td></tr>' : '') +
+      '<tr><th>Maximum entry price (EV)</th><td><strong>' + fmt(r.maxEntryEv) +
+        '</strong> (' + r.maxEntryMultiple.toFixed(2) + 'x entry EBITDA)</td></tr>' +
+      '</table>';
+  });
+}
+</script>
+</body>
+</html>

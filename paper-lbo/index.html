@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper LBO Practice Generator — Free Interview Drill | LBOReturns</title>
+<meta name="description" content="Generate a random paper LBO case and check your entry equity, exit equity, MOIC and IRR. Free practice for private equity and investment banking interviews.">
+<link rel="canonical" href="https://www.lboreturns.com/paper-lbo/">
+<meta property="og:title" content="Paper LBO Practice Generator">
+<meta property="og:description" content="A new paper LBO case every click — solve it by hand, then check MOIC and IRR.">
+<meta property="og:url" content="https://www.lboreturns.com/paper-lbo/">
+<meta property="og:type" content="website">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What is a paper LBO?","acceptedAnswer":{"@type":"Answer","text":"A paper LBO is a simplified leveraged buyout calculation done by hand in an interview: entry price and equity check, debt paydown from free cash flow, exit enterprise value, and the resulting MOIC and IRR."}},
+{"@type":"Question","name":"How is IRR calculated in a paper LBO?","acceptedAnswer":{"@type":"Answer","text":"IRR = MOIC^(1/hold years) - 1, assuming a single equity outflow at entry and a single inflow at exit with no interim distributions."}},
+{"@type":"Question","name":"How much debt is paid down in a paper LBO?","acceptedAnswer":{"@type":"Answer","text":"In the simplified version, cumulative free cash flow over the hold period is swept to debt repayment, capped at the initial debt balance."}}]}
+</script>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 64px;line-height:1.55}
+h1{font-size:1.9rem;line-height:1.2}.case{background:rgba(127,127,127,.12);border-radius:12px;padding:16px 20px}
+label{display:block;margin:14px 0 4px;font-weight:600}input{width:100%;padding:10px;font-size:1rem;box-sizing:border-box}
+button{padding:11px 18px;font-size:1rem;border-radius:8px;cursor:pointer;margin:16px 8px 0 0}
+.ok{color:#178a4c}.bad{color:#c0392b}table{border-collapse:collapse;margin-top:12px}td,th{padding:6px 14px 6px 0;text-align:left}
+footer{margin-top:48px;font-size:.9rem;opacity:.8}
+</style>
+  <!-- Google AdSense (same publisher ID as homepage) -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
+  <!-- Google tag (gtag.js) — same GA4 property as homepage -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-08HQ4TZXK2"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-08HQ4TZXK2');
+  </script>
+</head>
+<body>
+<h1>Paper LBO Practice Generator</h1>
+<p>Solve the case by hand — the way you would on a whiteboard — then check yourself.
+Assumptions are deliberately interview-simple: 100% of free cash flow sweeps debt,
+no fees, no interim distributions, exit at the stated multiple.</p>
+
+<div class="case" id="case" aria-live="polite"></div>
+
+<form id="answers">
+<label>Entry equity ($m) <input name="entryEquity" inputmode="decimal" autocomplete="off"></label>
+<label>Exit equity value ($m) <input name="exitEquity" inputmode="decimal" autocomplete="off"></label>
+<label>MOIC (x) <input name="moic" inputmode="decimal" autocomplete="off"></label>
+<label>IRR (%) <input name="irr" inputmode="decimal" autocomplete="off"></label>
+<button type="submit">Check my answers</button>
+<button type="button" id="reveal">Reveal solution</button>
+<button type="button" id="newCase">New case</button>
+</form>
+<div id="result" aria-live="polite"></div>
+
+<h2>How a paper LBO works</h2>
+<p><strong>Entry.</strong> Enterprise value = EBITDA × entry multiple. Debt = leverage × EBITDA.
+Your equity check is the difference.</p>
+<p><strong>Hold.</strong> EBITDA grows at the stated rate; cumulative free cash flow pays down debt
+(never below zero — excess becomes cash on the balance sheet, which adds to exit equity).</p>
+<p><strong>Exit.</strong> Exit EV = exit EBITDA × exit multiple. Exit equity = exit EV − remaining
+net debt. MOIC = exit equity ÷ entry equity, and IRR = MOIC<sup>1/years</sup> − 1.</p>
+<p>Want the full model with sensitivities, option pools and bolt-ons?
+Use the <a href="/">LBO returns calculator</a>.</p>
+
+<footer>LBOReturns — free LBO tools for finance students, banking analysts and PE professionals.</footer>
+
+<script>
+"use strict";
+// Pure case math, kept separate from the DOM so it can be unit-tested.
+function solveCase(c){
+  const entryEV = c.ebitda * c.entryMultiple;
+  const debt = c.ebitda * c.leverage;
+  const entryEquity = entryEV - debt;
+  const exitEbitda = c.ebitda * Math.pow(1 + c.growth, c.years);
+  const cumFcf = c.fcf * c.years;
+  const netDebtAtExit = debt - cumFcf; // negative = net cash
+  const exitEV = exitEbitda * c.exitMultiple;
+  const exitEquity = exitEV - netDebtAtExit;
+  const moic = exitEquity / entryEquity;
+  const irr = Math.pow(moic, 1 / c.years) - 1;
+  return {entryEV, debt, entryEquity, exitEbitda, cumFcf, netDebtAtExit, exitEV, exitEquity, moic, irr};
+}
+function randomCase(rand){
+  const pick = a => a[Math.floor(rand() * a.length)];
+  const ebitda = pick([20,25,40,50,60,80,100,120,150,200]);
+  const entryMultiple = pick([7,8,9,10,11,12,13,14,15]);
+  // Keep equity check positive and realistic: leverage below entry multiple.
+  const leverage = Math.min(pick([3,3.5,4,4.5,5,5.5,6]), entryMultiple - 2);
+  const growth = pick([0,0.03,0.05,0.07,0.10,0.12,0.15]);
+  const years = pick([3,4,5,5,5,6,7]);
+  const exitMultiple = Math.max(6, entryMultiple + pick([-2,-1,-1,0,0,0,1,2]));
+  // FCF as a share of entry EBITDA, interview-round numbers.
+  const fcf = Math.round(ebitda * pick([0.2,0.3,0.4,0.5,0.6]) / 5) * 5 || 5;
+  return {ebitda, entryMultiple, leverage, growth, years, exitMultiple, fcf};
+}
+if (typeof module !== "undefined") module.exports = {solveCase, randomCase};
+
+if (typeof document !== "undefined"){
+  let current = null;
+  const fmt = (n,d=1) => n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+  function render(){
+    current = randomCase(Math.random);
+    const c = current;
+    document.getElementById("case").innerHTML =
+      "<strong>The case.</strong> You buy a company with <strong>$" + c.ebitda + "m EBITDA</strong> at <strong>" +
+      c.entryMultiple + "x</strong>, financed with <strong>" + c.leverage + "x</strong> leverage. " +
+      "EBITDA grows <strong>" + Math.round(c.growth*100) + "%</strong> per year. Free cash flow is <strong>$" +
+      c.fcf + "m per year</strong>, all swept to debt. You exit after <strong>" + c.years +
+      " years</strong> at <strong>" + c.exitMultiple + "x</strong> EBITDA.";
+    document.getElementById("result").innerHTML = "";
+    document.getElementById("answers").reset();
+  }
+  function solutionHtml(){
+    const s = solveCase(current);
+    return "<table>" +
+      "<tr><th>Entry EV</th><td>$" + fmt(s.entryEV) + "m</td></tr>" +
+      "<tr><th>Debt at entry</th><td>$" + fmt(s.debt) + "m</td></tr>" +
+      "<tr><th>Entry equity</th><td>$" + fmt(s.entryEquity) + "m</td></tr>" +
+      "<tr><th>Exit EBITDA</th><td>$" + fmt(s.exitEbitda) + "m</td></tr>" +
+      "<tr><th>Net debt at exit</th><td>$" + fmt(s.netDebtAtExit) + "m" + (s.netDebtAtExit<0?" (net cash)":"") + "</td></tr>" +
+      "<tr><th>Exit EV</th><td>$" + fmt(s.exitEV) + "m</td></tr>" +
+      "<tr><th>Exit equity</th><td>$" + fmt(s.exitEquity) + "m</td></tr>" +
+      "<tr><th>MOIC</th><td>" + fmt(s.moic,2) + "x</td></tr>" +
+      "<tr><th>IRR</th><td>" + fmt(s.irr*100) + "%</td></tr></table>";
+  }
+  document.getElementById("newCase").addEventListener("click", render);
+  document.getElementById("reveal").addEventListener("click", () => {
+    document.getElementById("result").innerHTML = solutionHtml();
+  });
+  document.getElementById("answers").addEventListener("submit", e => {
+    e.preventDefault();
+    const s = solveCase(current), f = new FormData(e.target);
+    const checks = [
+      ["Entry equity", parseFloat(f.get("entryEquity")), s.entryEquity, 0.03],
+      ["Exit equity", parseFloat(f.get("exitEquity")), s.exitEquity, 0.03],
+      ["MOIC", parseFloat(f.get("moic")), s.moic, 0.03],
+      ["IRR %", parseFloat(f.get("irr")), s.irr*100, 0.05]
+    ];
+    document.getElementById("result").innerHTML = checks.map(([name, got, want, tol]) => {
+      if (!isFinite(got)) return "<p>" + name + ": no answer given.</p>";
+      const ok = Math.abs(got - want) <= Math.abs(want) * tol;
+      return "<p class=\"" + (ok?"ok":"bad") + "\">" + name + ": " + (ok ? "correct" : "not quite") +
+             " — answer " + fmt(want, name==="MOIC"?2:1) + ".</p>";
+    }).join("") + solutionHtml();
+  });
+  render();
+}
+</script>
+</body>
+</html>
