@@ -133,6 +133,7 @@ and funded by equity.</p>
 <label>Target IRR (%) <input name="targetIrrPct" type="number" step="any" value="20"></label>
 <label>Transaction fees (% of entry EV) <input name="feesPct" type="number" step="any" value="0"></label>
 <button type="submit">Calculate</button>
+<button type="button" id="downloadExcel">Download Excel (.xlsx)</button>
 </form>
 
 <div id="out" aria-live="polite"></div>
@@ -205,6 +206,501 @@ if (typeof document !== 'undefined') {
       '</table>';
   });
 }
+</script>
+<script>
+/* LBOReturns Excel download: dependency-free .xlsx writer.
+   Builds a real Office Open XML workbook (stored-entry ZIP, no compression,
+   no external library) so downloads work offline. Cells carry live Excel
+   formulas plus cached values; Excel/LibreOffice/Sheets recalculate on open. */
+(function (global) {
+  "use strict";
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++)
+      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStored(files) { // files: [{name, data:Uint8Array}]
+    var enc = new TextEncoder(), chunks = [], central = [], offset = 0;
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      var local = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
+        u32(crc), u32(size), u32(size), u16(name.length), u16(0));
+      chunks.push(new Uint8Array(local), name, f.data);
+      central.push([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
+        u32(crc), u32(size), u32(size), u16(name.length), u16(0), u16(0), u16(0), u16(0),
+        u32(0), u32(offset)), name);
+      offset += local.length + name.length + size;
+    });
+    var centralSize = 0;
+    central.forEach(function (c) { centralSize += (c.length !== undefined && c instanceof Uint8Array) ? c.length : c.length; });
+    var end = [].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length),
+      u32(centralSize), u32(offset), u16(0));
+    var all = chunks.concat(central.map(function (c) { return c instanceof Uint8Array ? c : new Uint8Array(c); }),
+      [new Uint8Array(end)]);
+    var total = all.reduce(function (s, c) { return s + c.length; }, 0), out = new Uint8Array(total), p = 0;
+    all.forEach(function (c) { out.set(c, p); p += c.length; });
+    return out;
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  /* Style indexes (see stylesXml): fmt suffix selects number format. */
+  var FMT = { money: 164, x: 165, pct: 166, num: 167, int: 168, date: 169 };
+  function styleFor(kind, fmt) {
+    var base = { title: 1, subtitle: 2, section: 3, label: 4, input: 5, formula: 6,
+      key: 7, note: 8, text: 9, header: 10 }[kind] || 6;
+    if (!fmt || !FMT[fmt]) return base;
+    // Formatted variants are appended after the 11 base styles, 6 per kind that needs them.
+    var kinds = ["input", "formula", "key"];
+    var ki = kinds.indexOf(kind);
+    if (ki < 0) return base;
+    var fmts = ["money", "x", "pct", "num", "int", "date"];
+    return 11 + ki * 6 + fmts.indexOf(fmt);
+  }
+  function stylesXml() {
+    var fonts = [
+      '<font><sz val="11"/><name val="Calibri"/></font>',
+      '<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+      '<font><i/><sz val="10"/><color rgb="FF6B7A96"/><name val="Calibri"/></font>',
+      '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+      '<font><sz val="11"/><name val="Calibri"/></font>',
+      '<font><b/><sz val="11"/><color rgb="FF1E3A8A"/><name val="Calibri"/></font>',
+      '<font><sz val="11"/><name val="Calibri"/></font>',
+      '<font><b/><sz val="11"/><color rgb="FF1E3A8A"/><name val="Calibri"/></font>',
+      '<font><i/><sz val="10"/><color rgb="FF6B7A96"/><name val="Calibri"/></font>',
+      '<font><sz val="11"/><color rgb="FF0563C1"/><u/><name val="Calibri"/></font>',
+      '<font><b/><sz val="10"/><color rgb="FF6B7A96"/><name val="Calibri"/></font>'
+    ];
+    var fills = [
+      '<fill><patternFill patternType="none"/></fill>',
+      '<fill><patternFill patternType="gray125"/></fill>',
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill>',
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EFFE"/></patternFill></fill>',
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F7"/></patternFill></fill>'
+    ];
+    function xf(font, fill, numFmt) {
+      return '<xf numFmtId="' + (numFmt || 0) + '" fontId="' + font + '" fillId="' + fill +
+        '" borderId="0" xfId="0"' + (numFmt ? ' applyNumberFormat="1"' : '') +
+        ' applyFont="1" applyFill="1"><alignment vertical="center" wrapText="1"/></xf>';
+    }
+    var xfs = [xf(0, 0), xf(1, 2), xf(2, 0), xf(3, 2), xf(4, 0), xf(5, 3), xf(6, 0),
+      xf(7, 4), xf(8, 0), xf(9, 0), xf(10, 0)];
+    // input / formula / key x money,x,pct,num,int,date
+    [[5, 3], [6, 0], [7, 4]].forEach(function (pair) {
+      ["money", "x", "pct", "num", "int", "date"].forEach(function (f) {
+        xfs.push(xf(pair[0], pair[1], FMT[f]));
+      });
+    });
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="6">' +
+      '<numFmt numFmtId="164" formatCode="#,##0.0;[Red](#,##0.0)"/>' +
+      '<numFmt numFmtId="165" formatCode="0.00&quot;x&quot;"/>' +
+      '<numFmt numFmtId="166" formatCode="0.0%"/>' +
+      '<numFmt numFmtId="167" formatCode="#,##0.00"/>' +
+      '<numFmt numFmtId="168" formatCode="0"/>' +
+      '<numFmt numFmtId="169" formatCode="yyyy-mm-dd"/>' +
+      '</numFmts>' +
+      '<fonts count="' + fonts.length + '">' + fonts.join("") + '</fonts>' +
+      '<fills count="' + fills.length + '">' + fills.join("") + '</fills>' +
+      '<borders count="1"><border/></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="' + xfs.length + '">' + xfs.join("") + '</cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      '</styleSheet>';
+  }
+  function cellXml(ref, value, kind, fmt) {
+    var s = styleFor(kind, fmt), attrs = ' r="' + ref + '" s="' + s + '"';
+    if (value === null || value === undefined || value === "") return '<c' + attrs + '/>';
+    if (typeof value === "object" && value.f) { // formula with cached value
+      var cached = value.v;
+      if (typeof cached === "string")
+        return '<c' + attrs + ' t="str"><f>' + esc(value.f) + '</f><v>' + esc(cached) + '</v></c>';
+      if (typeof cached === "number" && isFinite(cached))
+        return '<c' + attrs + '><f>' + esc(value.f) + '</f><v>' + cached + '</v></c>';
+      return '<c' + attrs + '><f>' + esc(value.f) + '</f></c>';
+    }
+    if (typeof value === "number")
+      return '<c' + attrs + '><v>' + value + '</v></c>';
+    return '<c' + attrs + ' t="inlineStr"><is><t xml:space="preserve">' + esc(value) + '</t></is></c>';
+  }
+  function sheetXml(rows, hyperlink) {
+    var out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>',
+      '<sheetFormatPr defaultRowHeight="16"/>',
+      '<cols><col min="1" max="1" width="44"/><col min="2" max="2" width="24"/>' +
+      '<col min="3" max="3" width="17"/><col min="4" max="4" width="78"/></cols>',
+      '<sheetData>'];
+    rows.forEach(function (row, i) {
+      var r = i + 1, h = row.height ? ' ht="' + row.height + '" customHeight="1"' : '';
+      out.push('<row r="' + r + '"' + h + '>');
+      out.push(cellXml("A" + r, row.label, row.labelKind || (row.kind === "section" ? "section" :
+        row.kind === "title" ? "title" : row.kind === "note" ? "note" : "label")));
+      out.push(cellXml("B" + r, row.value, row.kind || "formula", row.fmt));
+      out.push(cellXml("C" + r, row.unit, row.unit && typeof row.unit === "object" ? "formula" :
+        (row.kind === "section" || row.kind === "title") ? "section" : "note", row.unitFmt));
+      out.push(cellXml("D" + r, row.note, (row.kind === "section" || row.kind === "title") ? "section" : "note"));
+      out.push('</row>');
+    });
+    out.push('</sheetData>');
+    out.push('<mergeCells count="2"><mergeCell ref="A1:D1"/><mergeCell ref="B2:C2"/></mergeCells>');
+    if (hyperlink)
+      out.push('<hyperlinks><hyperlink ref="' + hyperlink.ref + '" r:id="rId1"/></hyperlinks>');
+    out.push('<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>');
+    return out.join("");
+  }
+  function buildXlsx(sheetName, rows, hyperlinkUrl) {
+    var enc = new TextEncoder();
+    var hyperlink = hyperlinkUrl ? { ref: "B2" } : null;
+    var files = [
+      { name: "[Content_Types].xml", data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+        '</Types>') },
+      { name: "_rels/.rels", data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+        '</Relationships>') },
+      { name: "docProps/core.xml", data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+        'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + esc(sheetName) +
+        ' — LBOReturns</dc:title><dc:creator>LBOReturns (lboreturns.com)</dc:creator></cp:coreProperties>') },
+      { name: "xl/workbook.xml", data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<calcPr fullCalcOnLoad="1"/>' +
+        '<sheets><sheet name="' + esc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets></workbook>') },
+      { name: "xl/_rels/workbook.xml.rels", data: enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '</Relationships>') },
+      { name: "xl/styles.xml", data: enc.encode(stylesXml()) },
+      { name: "xl/worksheets/sheet1.xml", data: enc.encode(sheetXml(rows, hyperlink)) }
+    ];
+    if (hyperlinkUrl) files.push({ name: "xl/worksheets/_rels/sheet1.xml.rels", data: enc.encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' +
+      esc(hyperlinkUrl) + '" TargetMode="External"/></Relationships>') });
+    return zipStored(files);
+  }
+  /* Row builder: inputs blue, formulas black, key outputs highlighted. */
+  function Sheet(title, url) {
+    var now = new Date();
+    var dateStr = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" +
+      String(now.getDate()).padStart(2, "0");
+    this.title = title; this.url = url; this.dateStr = dateStr;
+    this.rows = [
+      { label: title, value: null, kind: "title", height: 26 },
+      { label: "Source", value: url.replace(/^https:\/\/(www\.)?/, ""), kind: "text", note: "Generated from the live calculator inputs." },
+      { label: "Generated", value: dateStr, kind: "formula",
+        note: "Blue cells are inputs — change them and every formula recalculates. Black cells are live Excel formulas (audit them in the formula bar)." },
+      { label: "Units", value: "$m unless stated", kind: "formula",
+        note: "Illustrative only. Not financial or investment advice." },
+      { label: "", value: null, kind: "note" }
+    ];
+  }
+  Sheet.prototype.ref = function () { return "B" + (this.rows.length + 1); };
+  Sheet.prototype.section = function (label) {
+    this.rows.push({ label: label, value: null, kind: "section" }); return this;
+  };
+  Sheet.prototype.input = function (label, value, unit, note, fmt) {
+    var ref = this.ref();
+    this.rows.push({ label: label, value: value, unit: unit, note: note, kind: "input", fmt: fmt });
+    return ref;
+  };
+  Sheet.prototype.formula = function (label, formula, cached, unit, note, fmt, key) {
+    var ref = this.ref();
+    this.rows.push({ label: label, value: { f: formula, v: cached }, unit: unit, note: note,
+      kind: key ? "key" : "formula", fmt: fmt });
+    return ref;
+  };
+  Sheet.prototype.row = function (label, value, unit, note, kind, fmt) {
+    var ref = this.ref();
+    this.rows.push({ label: label, value: value, unit: unit, note: note,
+      kind: kind || "formula", fmt: fmt });
+    return ref;
+  };
+  Sheet.prototype.note = function (text) {
+    this.rows.push({ label: text, value: null, kind: "note", height: 28 }); return this;
+  };
+  function download(filename, sheetName, sheet) {
+    var bytes = buildXlsx(sheetName, sheet.rows, sheet.url);
+    var blob = new Blob([bytes], { type:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function stamp() {
+    var d = new Date();
+    return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") +
+      String(d.getDate()).padStart(2, "0");
+  }
+  var LBX = { Sheet: Sheet, buildXlsx: buildXlsx, download: download, stamp: stamp, crc32: crc32 };
+  if (typeof module !== "undefined" && module.exports) module.exports = LBX;
+  global.LBX = LBX;
+})(typeof window !== "undefined" ? window : globalThis);
+
+/* Per-tool workbook builders. Pure: inputs in, LBX.Sheet out.
+   Cached values come from the page's own solve* functions so the workbook
+   matches the on-screen result; formulas mirror the same math in Excel. */
+(function (global) {
+  "use strict";
+  var LBX = global.LBX || (typeof require !== "undefined" ? require("./xlsx-writer.js") : null);
+
+  function buildDebt(i, solve) {
+    var r = solve(i);
+    var s = new LBX.Sheet("Debt Capacity Calculator", "https://www.lboreturns.com/debt-capacity/");
+    s.section("Inputs (blue — edit to sensitize)");
+    var ebitda = s.input("EBITDA", i.ebitda, "$m", "Entry EBITDA.", "money");
+    var entryMult = s.input("Entry multiple", i.entryMultiple, "", "EV / EBITDA.", "x");
+    var maxLev = s.input("Maximum total leverage", i.maxLeverage, "× EBITDA", "Leverage constraint.", "x");
+    var seniorLev = s.input("Senior leverage (within total)", i.seniorLeverage, "× EBITDA", "Senior tranche cap.", "x");
+    var rate = s.input("Blended interest rate", i.ratePct / 100, "per year", "Applied to total debt.", "pct");
+    var minCov = s.input("Minimum interest coverage", i.minCoverage, "", "EBITDA / interest floor.", "x");
+    s.section("Calculations (live formulas)");
+    var ev = s.formula("Enterprise value", ebitda + "*" + entryMult, r.ev, "$m", "EBITDA × entry multiple.", "money");
+    var byLev = s.formula("Capacity by leverage", ebitda + "*" + maxLev, r.byLeverage, "$m", "EBITDA × max leverage.", "money");
+    var byCov = s.formula("Capacity by coverage",
+      'IF(OR(' + rate + '=0,' + minCov + '=0),"—",' + ebitda + '/(' + minCov + '*' + rate + '))',
+      isFinite(r.byCoverage) ? r.byCoverage : "—", "$m",
+      "EBITDA / (min coverage × rate). — if rate or coverage floor is zero.", "money");
+    var cap = s.formula("Debt capacity", "MIN(" + byLev + "," + byCov + "," + ev + ")", r.capacity, "$m",
+      "Lower of leverage capacity, coverage capacity and EV (debt cannot exceed price).", "money", true);
+    s.formula("Binding constraint",
+      'IF(AND(' + cap + '=' + ev + ',' + ev + '<=' + byLev + ',OR(NOT(ISNUMBER(' + byCov + ')),' + ev + '<=' + byCov + ')),' +
+      '"enterprise value (debt cannot exceed price)",IF(OR(NOT(ISNUMBER(' + byCov + ')),' + byLev + '<=' + byCov + '),' +
+      '"leverage multiple","interest coverage"))',
+      r.binding, "", "Which constraint sets capacity.");
+    s.formula("Capacity leverage", "IF(" + ebitda + ">0," + cap + "/" + ebitda + ",0)", r.leverage, "× EBITDA", "", "x");
+    var senior = s.formula("Senior debt", "MIN(" + ebitda + "*" + seniorLev + "," + cap + ")", r.senior, "$m",
+      "Capped at total capacity.", "money");
+    s.formula("Junior debt", cap + "-" + senior, r.junior, "$m", "Capacity − senior.", "money");
+    var interest = s.formula("Annual interest", cap + "*" + rate, r.interest, "$m", "Capacity × blended rate.", "money");
+    s.formula("Interest coverage at capacity",
+      'IF(' + interest + '>0,' + ebitda + '/' + interest + ',"—")',
+      isFinite(r.coverage) ? r.coverage : "—", "", "EBITDA / interest.", "x");
+    var equity = s.formula("Equity check", ev + "-" + cap, r.equity, "$m", "EV − debt capacity.", "money", true);
+    s.formula("Equity % of EV", "IF(" + ev + ">0," + equity + "/" + ev + ",0)", r.equityPct / 100, "of EV", "", "pct");
+    s.section("Notes & assumptions");
+    s.note("Fees, cash on balance sheet and amortization are ignored; the blended rate is applied to total debt — same assumptions as the web calculator.");
+    s.note("Validation: change any blue input; capacity, split, interest and equity check recalculate from the formulas shown in column D / the formula bar.");
+    return s;
+  }
+
+  function buildReverse(i, solve) {
+    var r = solve(i);
+    var s = new LBX.Sheet("Reverse LBO Calculator", "https://www.lboreturns.com/reverse-lbo/");
+    s.section("Inputs (blue — edit to sensitize)");
+    var ebitda = s.input("Entry EBITDA", i.ebitda, "$m", "", "money");
+    var growth = s.input("EBITDA growth", i.growthPct / 100, "per year", "", "pct");
+    var hold = s.input("Hold period", i.holdYears, "years", "", "num");
+    var exitMult = s.input("Exit multiple", i.exitMultiple, "", "", "x");
+    var lev = s.input("Entry leverage", i.leverage, "× EBITDA", "", "x");
+    var paydown = s.input("Debt paydown by exit", i.paydownPct / 100, "% of entry debt", "", "pct");
+    var target = s.input("Target IRR", i.targetIrrPct / 100, "per year", "", "pct");
+    var feesPct = s.input("Transaction fees", i.feesPct / 100, "% of entry EV", "Funded by equity.", "pct");
+    s.section("Calculations (live formulas)");
+    var exitEbitda = s.formula("Exit EBITDA", ebitda + "*(1+" + growth + ")^" + hold, r.exitEbitda, "$m",
+      "Entry EBITDA compounded at growth for the hold period.", "money");
+    var exitEv = s.formula("Exit enterprise value", exitEbitda + "*" + exitMult, r.exitEv, "$m", "", "money");
+    var entryDebt = s.formula("Entry debt", ebitda + "*" + lev, r.entryDebt, "$m", "", "money");
+    var netDebt = s.formula("Net debt at exit", entryDebt + "*(1-" + paydown + ")", r.netDebtAtExit, "$m",
+      "Entry debt after paydown (negative = net cash).", "money");
+    var exitEquity = s.formula("Exit equity", exitEv + "-" + netDebt, r.exitEquity, "$m", "Exit EV − net debt at exit.", "money");
+    var maxEquity = s.formula("Maximum entry equity",
+      exitEquity + "/(1+" + target + ")^" + hold, r.maxEntryEquity, "$m",
+      "Exit equity discounted at target IRR.", "money", true);
+    var maxEv = s.formula("Maximum entry price (EV)",
+      "(" + maxEquity + "+" + entryDebt + ")/(1+" + feesPct + ")", r.maxEntryEv, "$m",
+      "Equity funds EV − debt + fees, fees = fee % × EV, so EV = (equity + debt) / (1 + fee %).", "money", true);
+    s.formula("Maximum entry multiple", "IF(" + ebitda + ">0," + maxEv + "/" + ebitda + ",0)",
+      r.maxEntryMultiple, "× entry EBITDA", "", "x", true);
+    s.formula("Transaction fees", maxEv + "*" + feesPct, r.fees, "$m", "", "money");
+    s.formula("Equity % of EV", "IF(" + maxEv + ">0," + maxEquity + "/" + maxEv + ",0)", r.equityPct / 100, "of EV", "", "pct");
+    s.formula("MOIC at maximum price", "IF(" + maxEquity + ">0," + exitEquity + "/" + maxEquity + ",0)", r.moic, "", "", "x");
+    s.section("Notes & assumptions");
+    s.note("Cash on balance sheet, rollover and interim dividends are ignored — same assumptions as the web calculator. This is a ceiling, not a bid.");
+    return s;
+  }
+
+  function buildPaper(c, answers, solve) {
+    var r = solve(c);
+    var s = new LBX.Sheet("Paper LBO Practice — worked solution", "https://www.lboreturns.com/paper-lbo/");
+    s.section("The case (inputs — blue, edit to re-solve)");
+    var ebitda = s.input("Entry EBITDA", c.ebitda, "$m", "", "money");
+    var entryMult = s.input("Entry multiple", c.entryMultiple, "", "", "x");
+    var lev = s.input("Leverage", c.leverage, "× EBITDA", "", "x");
+    var growth = s.input("EBITDA growth", c.growth, "per year", "", "pct");
+    var fcf = s.input("Free cash flow (swept to debt)", c.fcf, "$m / year", "100% sweeps debt.", "money");
+    var years = s.input("Hold period", c.years, "years", "", "int");
+    var exitMult = s.input("Exit multiple", c.exitMultiple, "", "", "x");
+    s.section("Worked solution (live formulas)");
+    var entryEv = s.formula("Entry EV", ebitda + "*" + entryMult, r.entryEV, "$m", "EBITDA × entry multiple.", "money");
+    var debt = s.formula("Debt at entry", ebitda + "*" + lev, r.debt, "$m", "Leverage × EBITDA.", "money");
+    var entryEquity = s.formula("Entry equity", entryEv + "-" + debt, r.entryEquity, "$m", "Entry EV − debt.", "money", true);
+    var exitEbitda = s.formula("Exit EBITDA", ebitda + "*(1+" + growth + ")^" + years, r.exitEbitda, "$m", "", "money");
+    var cumFcf = s.formula("Cumulative FCF (debt paydown)", fcf + "*" + years, r.cumFcf, "$m", "", "money");
+    var netDebt = s.formula("Net debt at exit", debt + "-" + cumFcf, r.netDebtAtExit, "$m",
+      "Negative = net cash, which adds to exit equity.", "money");
+    var exitEv = s.formula("Exit EV", exitEbitda + "*" + exitMult, r.exitEV, "$m", "", "money");
+    var exitEquity = s.formula("Exit equity", exitEv + "-" + netDebt, r.exitEquity, "$m", "Exit EV − net debt.", "money", true);
+    var moic = s.formula("MOIC", exitEquity + "/" + entryEquity, r.moic, "", "Exit equity / entry equity.", "x", true);
+    s.formula("IRR", moic + "^(1/" + years + ")-1", r.irr, "per year", "MOIC^(1/years) − 1.", "pct", true);
+    var given = answers && ["entryEquity", "exitEquity", "moic", "irr"].filter(function (k) {
+      return answers[k] !== null && answers[k] !== undefined && isFinite(answers[k]);
+    });
+    if (given && given.length) {
+      s.section("Your answers vs solution");
+      var map = { entryEquity: ["Entry equity", entryEquity, r.entryEquity, "$m", "money"],
+        exitEquity: ["Exit equity", exitEquity, r.exitEquity, "$m", "money"],
+        moic: ["MOIC", moic, r.moic, "", "x"] };
+      given.forEach(function (k) {
+        if (k === "irr") {
+          var a = s.input("Your IRR answer", answers.irr / 100, "per year", "As entered on the page.", "pct");
+          s.formula("IRR answer − solution (pp)", "(" + a + "-" + r.irr + ")*100",
+            (answers.irr / 100 - r.irr) * 100, "pp", "Percentage points vs the solution IRR above.", "num");
+        } else {
+          var m = map[k];
+          var inp = s.input("Your " + m[0].toLowerCase() + " answer", answers[k], m[3], "As entered on the page.", m[4]);
+          s.formula(m[0] + " answer variance", "IF(" + m[1] + "<>0," + inp + "/" + m[1] + "-1,0)",
+            m[2] !== 0 ? answers[k] / m[2] - 1 : 0, "vs solution", "Page marks within 3% correct.", "pct");
+        }
+      });
+    }
+    s.section("Notes & assumptions");
+    s.note("No fees, no interim distributions, exit at the stated multiple — same assumptions as the web generator. Edit the blue case inputs to solve a variant.");
+    return s;
+  }
+
+  function buildRecap(c, solve) {
+    var r = solve(c);
+    var s = new LBX.Sheet("Dividend Recap Calculator", "https://www.lboreturns.com/dividend-recap/");
+    s.section("Inputs (blue — edit to sensitize)");
+    var ebitda = s.input("Entry EBITDA", c.ebitda, "$m", "", "money");
+    var entryMult = s.input("Entry multiple", c.entryMultiple, "", "", "x");
+    var lev = s.input("Entry leverage", c.leverage, "× EBITDA", "", "x");
+    var growth = s.input("EBITDA growth", c.growth, "per year", "", "pct");
+    var fcf = s.input("Free cash flow (swept to debt)", c.fcf, "$m / year", "", "money");
+    var recapYear = s.input("Recap at end of year", c.recapYear, "year", "", Number.isInteger(c.recapYear) ? "int" : "num");
+    var recapLev = s.input("Recap leverage", c.recapLeverage, "× recap EBITDA", "", "x");
+    var exitYear = s.input("Exit at end of year", c.exitYear, "year", "", Number.isInteger(c.exitYear) ? "int" : "num");
+    var exitMult = s.input("Exit multiple", c.exitMultiple, "", "", "x");
+    s.section("Entry & recap (live formulas)");
+    var entryEv = s.formula("Entry EV", ebitda + "*" + entryMult, r.entryEV, "$m", "", "money");
+    var entryDebt = s.formula("Entry debt", ebitda + "*" + lev, r.entryDebt, "$m", "", "money");
+    var entryEquity = s.formula("Entry equity check", entryEv + "-" + entryDebt, r.entryEquity, "$m", "", "money", true);
+    var recapEbitda = s.formula("EBITDA at recap", ebitda + "*(1+" + growth + ")^" + recapYear, r.recapEbitda, "$m", "", "money");
+    var debtBefore = s.formula("Debt before recap", entryDebt + "-" + fcf + "*" + recapYear, r.debtBeforeRecap, "$m",
+      "Negative = net cash.", "money");
+    var capacity = s.formula("Debt capacity at recap", recapLev + "*" + recapEbitda, r.debtCapacity, "$m", "", "money");
+    var dividend = s.formula("Recap dividend", "MAX(0," + capacity + "-" + debtBefore + ")", r.dividend, "$m",
+      "Capacity − debt outstanding, floored at zero.", "money", true);
+    s.formula("Equity recovered", dividend + "/" + entryEquity, r.equityRecovered, "of equity back", "", "pct");
+    var debtAfter = s.formula("Debt after recap", debtBefore + "+" + dividend, r.debtAfterRecap, "$m", "", "money");
+    s.formula("Leverage after recap", debtAfter + "/" + recapEbitda, r.leverageAfterRecap, "", "", "x");
+    s.section("Exit (live formulas)");
+    var exitEbitda = s.formula("Exit EBITDA", ebitda + "*(1+" + growth + ")^" + exitYear, r.exitEbitda, "$m", "", "money");
+    var netDebtExit = s.formula("Net debt at exit",
+      debtAfter + "-" + fcf + "*(" + exitYear + "-" + recapYear + ")", r.netDebtAtExit, "$m", "", "money");
+    var exitEv = s.formula("Exit EV", exitEbitda + "*" + exitMult, r.exitEV, "$m", "", "money");
+    var exitEquity = s.formula("Exit equity", exitEv + "-" + netDebtExit, r.exitEquity, "$m", "", "money", true);
+    var total = s.formula("Total proceeds (dividend + exit equity)", dividend + "+" + exitEquity, r.totalProceeds, "$m", "", "money");
+    var moic = s.formula("MOIC with recap", total + "/" + entryEquity, r.moic, "", "", "x", true);
+    // IRR via an explicit annual cash-flow schedule so it can be audited cell by cell.
+    var integerYears = Number.isInteger(c.recapYear) && Number.isInteger(c.exitYear) && c.exitYear <= 40;
+    if (integerYears) {
+      s.section("Equity cash flows (for IRR — live formulas)");
+      var first = null, last = null;
+      for (var y = 0; y <= c.exitYear; y++) {
+        var f, cached, label;
+        if (y === 0) { f = "-" + entryEquity; cached = -r.entryEquity; label = "Year 0 — entry equity"; }
+        else if (y === c.recapYear && y === c.exitYear) { f = dividend + "+" + exitEquity; cached = r.dividend + r.exitEquity; label = "Year " + y + " — dividend + exit equity"; }
+        else if (y === c.recapYear) { f = dividend; cached = r.dividend; label = "Year " + y + " — recap dividend"; }
+        else if (y === c.exitYear) { f = exitEquity; cached = r.exitEquity; label = "Year " + y + " — exit equity"; }
+        else { f = "0"; cached = 0; label = "Year " + y; }
+        var ref = s.formula(label, f, cached, "$m", y === 0 ? "Outflow." : "", "money");
+        if (!first) first = ref; last = ref;
+      }
+      s.formula("IRR with recap", "IRR(" + first + ":" + last + ",0.1)", isFinite(r.irr) ? r.irr : null,
+        "per year", "Excel IRR on the annual equity cash flows above — mirrors the page's bisection solver.", "pct", true);
+    } else {
+      s.section("Equity cash flows (for IRR — live formulas)");
+      // Cash flows in column B, matching XIRR dates in column C.
+      function cfRow(label, f, cached, dateF, dateCached, note) {
+        var ref = s.ref();
+        s.rows.push({ label: label, value: { f: f, v: cached }, unit: { f: dateF, v: dateCached },
+          unitFmt: "date", note: note, kind: "formula", fmt: "money" });
+        return ref;
+      }
+      var cf0 = cfRow("Entry equity outflow", "-" + entryEquity, -r.entryEquity,
+        "DATE(2026,1,1)", 46023, "Date in column C (anchor).");
+      cfRow("Recap dividend", dividend, r.dividend,
+        "DATE(2026,1,1)+" + recapYear + "*365", 46023 + c.recapYear * 365, "At recap year (fractional).");
+      var cf2 = cfRow("Exit equity", exitEquity, r.exitEquity,
+        "DATE(2026,1,1)+" + exitYear + "*365", 46023 + c.exitYear * 365, "At exit year (fractional).");
+      var c0 = "C" + cf0.slice(1), c2 = "C" + cf2.slice(1);
+      s.formula("IRR with recap (XIRR approx.)",
+        "XIRR(" + cf0 + ":" + cf2 + "," + c0 + ":" + c2 + ")", isFinite(r.irr) ? r.irr : null,
+        "per year", "Fractional years: XIRR on 365-day years approximates the page's exact annual-compounding solver.", "pct", true);
+    }
+    s.section("No-recap comparison (live formulas)");
+    var netDebtNo = s.formula("Net debt at exit, no recap", entryDebt + "-" + fcf + "*" + exitYear,
+      r.entryDebt - c.fcf * c.exitYear, "$m", "FCF sweeps debt all the way to exit.", "money");
+    var exitEqNo = s.formula("Exit equity, no recap", exitEv + "-" + netDebtNo, r.exitEquityNoRecap, "$m", "", "money");
+    var moicNo = s.formula("MOIC without recap", exitEqNo + "/" + entryEquity, r.moicNoRecap, "", "", "x");
+    s.formula("IRR without recap", moicNo + "^(1/" + exitYear + ")-1", r.irrNoRecap, "per year", "", "pct");
+    s.section("Notes & assumptions");
+    s.note("100% of FCF sweeps debt, no fees, no rate change on new debt — same assumptions as the web calculator. In this frictionless model total proceeds/MOIC are unchanged by the recap; IRR rises because cash returns earlier.");
+    return s;
+  }
+
+  var api = { buildDebt: buildDebt, buildReverse: buildReverse, buildPaper: buildPaper, buildRecap: buildRecap };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  global.LBXBuilders = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+
+(function(){
+  var btn=document.getElementById('downloadExcel'); if(!btn) return;
+  btn.addEventListener('click',function(){
+    var f=new FormData(document.getElementById('inputs')), i={};
+    for (var pair of f.entries()) i[pair[0]]=parseFloat(pair[1])||0;
+    var sheet=LBXBuilders.buildReverse(i, solveReverse);
+    LBX.download('lboreturns-reverse-lbo-'+LBX.stamp()+'.xlsx','Reverse LBO',sheet);
+  });
+})();
+
 </script>
 </body>
 </html>
