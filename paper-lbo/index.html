@@ -33,7 +33,7 @@ header{border-bottom:2px solid var(--border);background:var(--panel);padding:0 2
 .tools-strip a{font-size:.8rem;font-weight:600;color:var(--navy);text-decoration:none;border:1px solid var(--border);border-radius:20px;padding:.32rem .8rem;background:#fff}
 .tools-strip a:hover{background:var(--navy-lt);border-color:var(--navy)}
 .tools-strip a[aria-current="page"]{background:var(--navy);border-color:var(--navy);color:#fff}
-.tools-menu-btn{display:none;align-self:center;border:1px solid var(--border);background:#fff;border-radius:10px;width:42px;height:38px;font-size:20px;line-height:1;color:var(--navy);cursor:pointer}
+.tools-menu-btn{display:none;align-self:center;flex:none;padding:0;border:1px solid var(--border);background:#fff;border-radius:10px;width:42px;height:38px;font-size:20px;line-height:1;color:var(--navy);font-family:var(--sans);cursor:pointer}
 .tools-menu{display:none;background:#fff;border-bottom:1px solid var(--border);padding:.4rem 1rem .8rem}
 .tools-menu.open{display:block}
 .tools-menu a{display:block;padding:.7rem .1rem;color:var(--navy);font-weight:600;font-size:.95rem;text-decoration:none;border-bottom:1px solid var(--border-lt)}
@@ -72,7 +72,7 @@ td{font-variant-numeric:tabular-nums;font-weight:600}
 @media(max-width:680px){
   header,.tools-strip,.page-footer{padding-left:1rem;padding-right:1rem}
   .tools-strip{display:none}
-  .tools-menu-btn{display:block}
+  .tools-menu-btn{display:flex;align-items:center;justify-content:center}
   form{grid-template-columns:1fr}
   h1{font-size:1.6rem}
   main{padding:1.5rem 1rem 2.5rem}

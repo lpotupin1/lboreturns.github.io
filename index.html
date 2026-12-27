@@ -793,9 +793,16 @@
       gap: 1rem;
     }
     .export-strip-label {
-      font-size: 0.62rem;
+      font-size: 0.8rem;
       color: var(--muted);
-      letter-spacing: 0.04em;
+      letter-spacing: 0;
+      line-height: 1.45;
+    }
+    .export-strip-help {
+      display: block;
+      margin-top: 0.15rem;
+      font-size: 0.75rem;
+      color: var(--muted);
     }
     .export-strip-label strong { color: var(--text); }
     .btn-export {
@@ -1550,7 +1557,7 @@
       </div>
 
       <div class="export-strip">
-        <span class="export-strip-label"><strong>Export</strong> — formula-linked Excel model or print-ready PDF<br><span style="font-size:0.72rem;letter-spacing:0;">Share link encodes your current inputs — whoever opens it sees this exact model.</span></span>
+        <span class="export-strip-label"><strong>Export</strong> — formula-linked Excel model or print-ready PDF<span class="export-strip-help">Share link encodes your current inputs — whoever opens it sees this exact model.</span></span>
         <div style="display:flex;gap:0.5rem;align-items:center;flex-shrink:0;flex-wrap:wrap;">
           <button class="btn-export" id="shareBtn" onclick="shareScenario()" title="Copy a link that saves your current inputs in the URL" aria-label="Copy link with my settings" style="background:var(--panel);color:var(--text);border:1.5px solid var(--border);">
             <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
