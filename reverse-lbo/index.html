@@ -77,6 +77,7 @@ td{font-variant-numeric:tabular-nums;font-weight:600}
   h1{font-size:1.6rem}
   main{padding:1.5rem 1rem 2.5rem}
 }
+.share-help{grid-column:1/-1;margin:0;color:var(--muted);font-size:.85rem}
 </style>
   <!-- Google AdSense (same publisher ID as homepage) -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
@@ -124,16 +125,18 @@ and interim dividends are ignored; fees are charged on entry enterprise value
 and funded by equity.</p>
 
 <form id="inputs">
-<label>Entry EBITDA ($m) <input name="ebitda" type="number" step="any" value="100"></label>
-<label>EBITDA growth (% per year) <input name="growthPct" type="number" step="any" value="10"></label>
-<label>Hold period (years) <input name="holdYears" type="number" step="any" value="5"></label>
-<label>Exit multiple (x) <input name="exitMultiple" type="number" step="any" value="10"></label>
-<label>Entry leverage (x EBITDA) <input name="leverage" type="number" step="any" value="5"></label>
-<label>Debt paydown by exit (% of entry debt) <input name="paydownPct" type="number" step="any" value="50"></label>
-<label>Target IRR (%) <input name="targetIrrPct" type="number" step="any" value="20"></label>
-<label>Transaction fees (% of entry EV) <input name="feesPct" type="number" step="any" value="0"></label>
+<label>Entry EBITDA ($m) <input name="ebitda" type="number" step="any" value="100" onfocus="this.select()"></label>
+<label>EBITDA growth (% per year) <input name="growthPct" type="number" step="any" value="10" onfocus="this.select()"></label>
+<label>Hold period (years) <input name="holdYears" type="number" step="any" value="5" onfocus="this.select()"></label>
+<label>Exit multiple (x) <input name="exitMultiple" type="number" step="any" value="10" onfocus="this.select()"></label>
+<label>Entry leverage (x EBITDA) <input name="leverage" type="number" step="any" value="5" onfocus="this.select()"></label>
+<label>Debt paydown by exit (% of entry debt) <input name="paydownPct" type="number" step="any" value="50" onfocus="this.select()"></label>
+<label>Target IRR (%) <input name="targetIrrPct" type="number" step="any" value="20" onfocus="this.select()"></label>
+<label>Transaction fees (% of entry EV) <input name="feesPct" type="number" step="any" value="0" onfocus="this.select()"></label>
 <button type="submit">Calculate</button>
 <button type="button" id="downloadExcel">Download Excel (.xlsx)</button>
+<button type="button" id="shareLink" title="Copy a link that saves your current inputs in the URL" aria-label="Copy link with my settings">Copy link with my settings</button>
+<p class="share-help">Share link encodes your current inputs — whoever opens it sees this exact model.</p>
 </form>
 
 <div id="out" aria-live="polite"></div>
@@ -701,6 +704,54 @@ if (typeof document !== 'undefined') {
   });
 })();
 
+</script>
+
+<script>
+(function(){
+  var form=document.getElementById('inputs'), btn=document.getElementById('shareLink');
+  if(!form||!btn) return;
+  function fields(){return Array.prototype.slice.call(form.querySelectorAll('input[name]'));}
+  function buildShareUrl(){
+    var parts=fields().map(function(el){
+      return encodeURIComponent(el.name)+'='+encodeURIComponent(el.value);});
+    return location.origin+location.pathname+'#v1&'+parts.join('&');
+  }
+  function loadFromHash(){
+    if(location.hash.indexOf('#v1&')!==0) return false;
+    var vals={};
+    location.hash.slice(4).split('&').forEach(function(pair){
+      var i=pair.indexOf('='); if(i<0) return;
+      try{vals[decodeURIComponent(pair.slice(0,i))]=decodeURIComponent(pair.slice(i+1));}catch(e){}
+    });
+    var changed=false;
+    fields().forEach(function(el){
+      if(Object.prototype.hasOwnProperty.call(vals,el.name)&&vals[el.name]!==''){
+        el.value=vals[el.name]; changed=true;}});
+    return changed;
+  }
+  function fallback(url){
+    var ta=document.createElement('textarea');
+    ta.value=url; ta.setAttribute('readonly','');
+    ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    var ok=false;
+    try{ok=document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);
+    if(!ok) window.prompt('Copy this link — your settings are saved in the URL:',url);
+  }
+  btn.addEventListener('click',function(){
+    var url=buildShareUrl(), label=btn.textContent;
+    function done(){btn.textContent='\u2713 Copied \u2014 settings in link';
+      setTimeout(function(){btn.textContent=label;},2000);}
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(done,function(){fallback(url);done();});
+    }else{fallback(url);done();}
+  });
+  if(loadFromHash()){
+    if(form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event('submit',{cancelable:true}));
+  }
+})();
 </script>
 </body>
 </html>
