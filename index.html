@@ -183,6 +183,22 @@
     .hero-badge.blue  { background: #eff6ff; color: #1d4ed8; }
     .hero-badge.grey  { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
 
+    /* ── MORE FREE TOOLS ── */
+    .tools-strip { background:#fff; border-bottom:1px solid var(--border); padding:0.65rem 2rem; }
+    .tools-strip-inner { max-width:1400px; margin:0 auto; display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap; }
+    .tools-strip-label { font-size:0.62rem; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); margin-right:0.35rem; }
+    .tools-strip a { font-size:0.8rem; font-weight:600; color:var(--green); text-decoration:none; border:1px solid var(--border); border-radius:20px; padding:0.32rem 0.8rem; background:#fff; }
+    .tools-strip a:hover { background:var(--green-lt); border-color:var(--green); }
+    .tools-menu-btn { display:none; align-self:center; border:1px solid var(--border); background:#fff; border-radius:10px; width:42px; height:38px; font-size:20px; line-height:1; color:var(--green); cursor:pointer; }
+    .tools-menu { display:none; background:#fff; border-bottom:1px solid var(--border); padding:0.4rem 1rem 0.8rem; }
+    .tools-menu.open { display:block; }
+    .tools-menu a { display:block; padding:0.7rem 0.1rem; color:var(--green); font-weight:600; font-size:0.95rem; text-decoration:none; border-bottom:1px solid var(--border-lt); }
+    .tools-menu a:last-child { border-bottom:none; }
+    @media (max-width:680px) {
+      .tools-strip { display:none; }
+      .tools-menu-btn { display:block; }
+    }
+
     .header-status {
       display: flex;
       align-items: center;
@@ -1113,7 +1129,14 @@
       <span class="brand-wordmark-lbo">LBO</span><span class="brand-wordmark-returns">RETURNS</span>
     </a>
   </div>
+  <button class="tools-menu-btn" id="toolsMenuBtn" type="button" aria-label="More free tools menu" aria-expanded="false" aria-controls="toolsMenu">☰</button>
 </header>
+<nav class="tools-menu" id="toolsMenu" aria-label="More LBO tools">
+  <a href="/paper-lbo/">Paper LBO Practice</a>
+  <a href="/dividend-recap/">Dividend Recap Calculator</a>
+  <a href="/debt-capacity/">Debt Capacity Calculator</a>
+  <a href="/reverse-lbo/">Reverse LBO Calculator</a>
+</nav>
 
 <!-- HERO STRIP -->
 <div class="hero-strip">
@@ -1128,6 +1151,16 @@
     </div>
   </div>
 </div>
+
+<nav class="tools-strip" aria-label="More LBO tools">
+  <div class="tools-strip-inner">
+    <span class="tools-strip-label">More free tools</span>
+    <a href="/paper-lbo/">Paper LBO Practice</a>
+    <a href="/dividend-recap/">Dividend Recap Calculator</a>
+    <a href="/debt-capacity/">Debt Capacity Calculator</a>
+    <a href="/reverse-lbo/">Reverse LBO Calculator</a>
+  </div>
+</nav>
 
 <!-- APP -->
 <div class="app">
@@ -2117,6 +2150,10 @@
     ⚠ This calculator is for illustrative purposes only. Results are simplified models and do not account for all deal-specific variables including taxes, PIK interest, working capital, capex, or transaction-specific structures. Not financial or investment advice.
   </div>
   <div class="footer-links">
+    <a href="/paper-lbo/">Paper LBO Practice</a>
+    <a href="/dividend-recap/">Dividend Recap</a>
+    <a href="/debt-capacity/">Debt Capacity</a>
+    <a href="/reverse-lbo/">Reverse LBO</a>
     <a href="#about">About</a>
     <a href="#methodology">Methodology</a>
     <a href="mailto:advertise@lboreturns.com">Advertise</a>
@@ -5375,6 +5412,9 @@
   setWfMode('moic');
   if (!loaded) calculate();
 
+</script>
+<script>
+(function(){var b=document.getElementById('toolsMenuBtn'),m=document.getElementById('toolsMenu');if(!b||!m)return;b.addEventListener('click',function(){var open=m.classList.toggle('open');b.setAttribute('aria-expanded',open?'true':'false');});})();
 </script>
 </body>
 </html>
