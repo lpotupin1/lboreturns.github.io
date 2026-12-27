@@ -17,13 +17,66 @@
 {"@type":"Question","name":"How does debt capacity set the equity check?","acceptedAnswer":{"@type":"Answer","text":"Equity check equals enterprise value (EBITDA times entry multiple) minus debt capacity, ignoring fees and cash on balance sheet. More debt capacity means a smaller check and a higher equity percentage returned per turn of exit value."}}]}
 </script>
 <style>
-:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px 64px;line-height:1.55}
-h1{font-size:1.9rem;line-height:1.2}label{display:block;margin:14px 0 4px;font-weight:600}
-input{width:100%;padding:10px;font-size:1rem;box-sizing:border-box}
-button{padding:11px 18px;font-size:1rem;border-radius:8px;cursor:pointer;margin:16px 8px 0 0}
-table{border-collapse:collapse;margin-top:12px}td,th{padding:6px 14px 6px 0;text-align:left}
-.note{background:rgba(127,127,127,.12);border-radius:12px;padding:14px 18px}
-footer{margin-top:48px;font-size:.9rem;opacity:.8}
+:root{--bg:#f4f6f9;--panel:#fff;--border:#dde2ea;--border-lt:#e8ecf2;--text:#1a2030;--muted:#6b7a96;--navy:#1e3a8a;--navy-dk:#172d6e;--navy-lt:#e8effe;--red:#c0392b;--ok:#178a4c;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;--serif:Georgia,'Times New Roman',serif;color-scheme:light}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:108%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.55;min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:var(--navy)}
+header{border-bottom:2px solid var(--border);background:var(--panel);padding:0 2rem;display:flex;align-items:stretch;justify-content:space-between;gap:2rem;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.header-brand{display:flex;align-items:center;padding:.9rem 0}
+.brand-wordmark{display:flex;align-items:baseline;gap:.15rem;text-decoration:none}
+.brand-wordmark-lbo{font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--navy);letter-spacing:-.01em;line-height:1}
+.brand-wordmark-returns{font-family:var(--serif);font-size:.8rem;color:var(--muted);letter-spacing:.04em;line-height:1;align-self:flex-end;margin-bottom:.15rem}
+.tools-strip{background:#fff;border-bottom:1px solid var(--border);padding:.65rem 2rem}
+.tools-strip-inner{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.tools-strip-label{font-size:.62rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-right:.35rem}
+.tools-strip a{font-size:.8rem;font-weight:600;color:var(--navy);text-decoration:none;border:1px solid var(--border);border-radius:20px;padding:.32rem .8rem;background:#fff}
+.tools-strip a:hover{background:var(--navy-lt);border-color:var(--navy)}
+.tools-strip a[aria-current="page"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.tools-menu-btn{display:none;align-self:center;border:1px solid var(--border);background:#fff;border-radius:10px;width:42px;height:38px;font-size:20px;line-height:1;color:var(--navy);cursor:pointer}
+.tools-menu{display:none;background:#fff;border-bottom:1px solid var(--border);padding:.4rem 1rem .8rem}
+.tools-menu.open{display:block}
+.tools-menu a{display:block;padding:.7rem .1rem;color:var(--navy);font-weight:600;font-size:.95rem;text-decoration:none;border-bottom:1px solid var(--border-lt)}
+.tools-menu a:last-child{border-bottom:none}
+.tools-menu a[aria-current="page"]{color:var(--text)}
+main{max-width:860px;margin:0 auto;padding:2rem 1.25rem 3.5rem}
+h1{font-family:var(--serif);font-size:2rem;line-height:1.15;color:var(--text);margin-bottom:.6rem}
+main>p{color:var(--muted);font-size:.95rem;margin-bottom:1.25rem;max-width:70ch}
+main>p strong{color:var(--text)}
+h2{font-size:1.15rem;margin:2rem 0 .6rem;color:var(--text)}
+main p{margin-bottom:.8rem}
+.case,.note{background:var(--navy-lt);border:1px solid var(--border);border-radius:10px;padding:1rem 1.25rem;margin:1.25rem 0;font-size:.95rem}
+.note{background:var(--panel)}
+form{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:1.25rem;box-shadow:0 1px 4px rgba(0,0,0,.05);display:grid;grid-template-columns:1fr 1fr;gap:.9rem 1.25rem;margin:1.25rem 0}
+label{display:block;font-size:.8rem;font-weight:600;color:var(--muted)}
+input{display:block;width:100%;margin-top:.35rem;padding:.6rem .7rem;font-size:1rem;font-family:var(--sans);color:var(--text);background:#fff;border:1px solid var(--border);border-radius:8px}
+input:focus{outline:2px solid var(--navy-lt);border-color:var(--navy)}
+button{grid-column:1/-1;justify-self:start;padding:.65rem 1.4rem;font-size:.95rem;font-weight:600;font-family:var(--sans);border-radius:8px;cursor:pointer;border:1px solid var(--border);background:#fff;color:var(--navy)}
+button:hover{background:var(--navy-lt);border-color:var(--navy)}
+button[type="submit"]{background:var(--navy);border-color:var(--navy);color:#fff}
+button[type="submit"]:hover{background:var(--navy-dk)}
+form button+button{grid-column:auto}
+#result,#out{margin:1rem 0}
+#result:empty,#out:empty{margin:0}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-top:.75rem;font-size:.92rem}
+td,th{padding:.55rem .9rem;text-align:left;border-bottom:1px solid var(--border-lt)}
+tr:last-child td,tr:last-child th{border-bottom:none}
+th{color:var(--muted);font-weight:600;width:55%}
+td{font-variant-numeric:tabular-nums;font-weight:600}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--red);font-weight:600}
+.page-footer{border-top:1px solid var(--border);background:var(--panel);padding:1.25rem 2rem;display:flex;justify-content:space-between;align-items:center;gap:2rem;flex-wrap:wrap;font-size:.72rem;color:var(--muted)}
+.footer-disclaimer{max-width:70ch;line-height:1.5}
+.footer-links{display:flex;gap:1.25rem;flex-wrap:wrap}
+.footer-links a{color:var(--muted);text-decoration:none}
+.footer-links a:hover{color:var(--navy)}
+@media(max-width:680px){
+  header,.tools-strip,.page-footer{padding-left:1rem;padding-right:1rem}
+  .tools-strip{display:none}
+  .tools-menu-btn{display:block}
+  form{grid-template-columns:1fr}
+  h1{font-size:1.6rem}
+  main{padding:1.5rem 1rem 2.5rem}
+}
 </style>
   <!-- Google AdSense (same publisher ID as homepage) -->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9907881149931667" crossorigin="anonymous"></script>
@@ -37,6 +90,32 @@ footer{margin-top:48px;font-size:.9rem;opacity:.8}
   </script>
 </head>
 <body>
+<header>
+  <div class="header-brand">
+    <a class="brand-wordmark" href="/" aria-label="LBOReturns home">
+      <span class="brand-wordmark-lbo">LBO</span><span class="brand-wordmark-returns">RETURNS</span>
+    </a>
+  </div>
+  <button class="tools-menu-btn" id="toolsMenuBtn" type="button" aria-label="More free tools menu" aria-expanded="false" aria-controls="toolsMenu">☰</button>
+</header>
+<nav class="tools-menu" id="toolsMenu" aria-label="More LBO tools">
+  <a href="/">Home — LBO Returns Calculator</a>
+  <a href="/paper-lbo/">Paper LBO Practice</a>
+  <a href="/dividend-recap/">Dividend Recap Calculator</a>
+  <a href="/debt-capacity/" aria-current="page">Debt Capacity Calculator</a>
+  <a href="/reverse-lbo/">Reverse LBO Calculator</a>
+</nav>
+<nav class="tools-strip" aria-label="More LBO tools">
+  <div class="tools-strip-inner">
+    <span class="tools-strip-label">More free tools</span>
+    <a href="/">← Home</a>
+    <a href="/paper-lbo/">Paper LBO Practice</a>
+    <a href="/dividend-recap/">Dividend Recap Calculator</a>
+    <a href="/debt-capacity/" aria-current="page">Debt Capacity Calculator</a>
+    <a href="/reverse-lbo/">Reverse LBO Calculator</a>
+  </div>
+</nav>
+<main>
 <h1>Debt Capacity Calculator</h1>
 <p>How much debt can an LBO target carry? Lenders test two constraints — a maximum
 leverage multiple and a minimum interest-coverage ratio — and capacity is the
@@ -62,13 +141,23 @@ binds, the deal can carry its interest comfortably and the multiple is the ceili
 The equity check is enterprise value minus capacity; every extra turn of debt
 capacity cuts the check by one turn of EBITDA.</p>
 </div>
-
-<footer>
-<p>More tools: <a href="/">LBO returns calculator</a> ·
-<a href="/paper-lbo/">Paper LBO practice generator</a> ·
-<a href="/dividend-recap/">Dividend recap calculator</a></p>
+</main>
+<footer class="page-footer">
+  <div class="footer-disclaimer">⚠ Illustrative only. Not financial or investment advice. LBOReturns — free LBO tools for finance students, banking analysts and PE professionals.</div>
+  <div class="footer-links">
+    <a href="/">Home</a>
+    <a href="/paper-lbo/">Paper LBO Practice</a>
+    <a href="/dividend-recap/">Dividend Recap</a>
+    <a href="/debt-capacity/">Debt Capacity</a>
+    <a href="/reverse-lbo/">Reverse LBO</a>
+    <a href="/#about">About</a>
+    <a href="/#privacy">Privacy Policy</a>
+    <a href="mailto:hello@lboreturns.com">Contact</a>
+  </div>
 </footer>
-
+<script>
+(function(){var b=document.getElementById('toolsMenuBtn'),m=document.getElementById('toolsMenu');if(!b||!m)return;b.addEventListener('click',function(){var open=m.classList.toggle('open');b.setAttribute('aria-expanded',open?'true':'false');});})();
+</script>
 <script>
 function solveCapacity(i){
   const ev = i.ebitda * i.entryMultiple;
